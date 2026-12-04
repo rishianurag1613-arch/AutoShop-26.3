@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "autoshop",
+  "version": "${version}",
+  "name": "AutoShop",
+  "description": "Client-side shop and inventory automation for Minecraft 26.3.",
+  "authors": ["Ronak", "AutoShop 26.3 rebuild"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.ronak.autoshop.client.AutoShopClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
