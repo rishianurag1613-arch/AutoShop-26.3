@@ -13,11 +13,11 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 
 public final class AutoShopClient implements ClientModInitializer {
+
     private static final int SHOP_WAIT = 900;
     private static final int MENU_WAIT = 280;
-    private static final int BUY_MORE_WAIT = 430;
-    private static final int FULL_STACK_WAIT = 450;
-    private static final int INVENTORY_WAIT = 200;
+    private static final int BUY_WAIT = 450;
+    private static final int SELL_WAIT = 200;
 
     private static final int MOB_DROPS_SLOT = 20;
     private static final int BONE_SLOT = 10;
@@ -26,32 +26,36 @@ public final class AutoShopClient implements ClientModInitializer {
 
     private static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(
-                    Identifier.fromNamespaceAndPath("autoshop", "main")
-            );
+                    Identifier.fromNamespaceAndPath("autoshop", "main"));
 
     private static KeyMapping toggleKey;
     private static KeyMapping stopKey;
+
     private static boolean running;
     private static int timer;
     private static int step;
 
     @Override
     public void onInitializeClient() {
-        toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.autoshop.toggle",
-                InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_F6,
-                CATEGORY
-        ));
 
-        stopKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.autoshop.stop",
-                InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_F8,
-                CATEGORY
-        ));
+        toggleKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping(
+                        "key.autoshop.toggle",
+                        InputConstants.Type.KEYBOARD,
+                        InputConstants.KEY_F6,
+                        CATEGORY
+                ));
+
+        stopKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping(
+                        "key.autoshop.stop",
+                        InputConstants.Type.KEYBOARD,
+                        InputConstants.KEY_F8,
+                        CATEGORY
+                ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+
             while (toggleKey.consumeClick()) {
                 if (running) stop(client);
                 else start(client);
@@ -66,33 +70,31 @@ public final class AutoShopClient implements ClientModInitializer {
     }
 
     private static void start(Minecraft client) {
-        if (client.player == null || client.getConnection() == null) {
-            message(client, "AutoShop: join a world or server first.");
+        if (client.player == null || client.gameMode == null) {
+            message(client, "Join a server first!");
             return;
         }
 
         running = true;
-        timer = 0;
         step = 0;
-        message(client, "AutoShop: ON (F8 to stop)");
+        timer = 0;
+        message(client, "AutoShop ON - F8 to stop");
     }
 
     private static void stop(Minecraft client) {
         running = false;
-        timer = 0;
         step = 0;
-        message(client, "AutoShop: OFF");
+        timer = 0;
+        message(client, "AutoShop OFF");
     }
 
     private static void tick(Minecraft client) {
         if (!running) return;
 
         if (client.player == null ||
-                client.getConnection() == null ||
-                client.gameMode == null) {
-            running = false;
-            timer = 0;
-            step = 0;
+                client.gameMode == null ||
+                client.getConnection() == null) {
+            stop(client);
             return;
         }
 
@@ -102,42 +104,51 @@ public final class AutoShopClient implements ClientModInitializer {
         }
 
         switch (step) {
+
             case 0 -> {
                 client.getConnection().sendCommand("shop");
                 step = 1;
                 timer = SHOP_WAIT;
             }
-            case 1 -> clickShopSlot(client, MOB_DROPS_SLOT, "Mob Drops");
-            case 2 -> clickShopSlot(client, BONE_SLOT, "Bones");
-            case 3 -> clickShopSlot(client, BUY_MORE_SLOT, "Buy More");
-            case 4 -> clickShopSlot(client, FULL_STACK_SLOT, "Full Stack");
+
+            case 1 -> clickSlot(client, MOB_DROPS_SLOT, MENU_WAIT);
+
+            case 2 -> clickSlot(client, BONE_SLOT, MENU_WAIT);
+
+            case 3 -> clickSlot(client, BUY_MORE_SLOT, BUY_WAIT);
+
+            case 4 -> clickSlot(client, FULL_STACK_SLOT, BUY_WAIT);
+
             case 5 -> {
                 client.player.closeContainer();
                 step = 6;
-                timer = INVENTORY_WAIT;
+                timer = SELL_WAIT;
             }
+
             case 6 -> {
                 sellInventory(client);
                 step = 7;
-                timer = INVENTORY_WAIT;
+                timer = SELL_WAIT;
             }
+
             case 7 -> {
                 client.player.closeContainer();
                 step = 0;
+                timer = MENU_WAIT;
             }
+
             default -> step = 0;
         }
     }
 
-    private static void clickShopSlot(
-            Minecraft client, int slot, String label) {
+    private static void clickSlot(
+            Minecraft client, int slot, int delay) {
 
         AbstractContainerMenu menu = client.player.containerMenu;
 
         if (menu == client.player.inventoryMenu ||
                 slot < 0 || slot >= menu.slots.size()) {
-            fail(client, label + " menu slot " + slot +
-                    " is unavailable. Check your server's shop layout.");
+            fail(client, "Shop menu or slot " + slot + " unavailable");
             return;
         }
 
@@ -150,9 +161,7 @@ public final class AutoShopClient implements ClientModInitializer {
         );
 
         step++;
-        timer = (step == 4)
-                ? BUY_MORE_WAIT
-                : (step == 5 ? FULL_STACK_WAIT : MENU_WAIT);
+        timer = delay;
     }
 
     private static void sellInventory(Minecraft client) {
@@ -175,8 +184,8 @@ public final class AutoShopClient implements ClientModInitializer {
 
     private static void fail(Minecraft client, String reason) {
         running = false;
-        timer = 0;
         step = 0;
+        timer = 0;
         message(client, "AutoShop stopped: " + reason);
     }
 
