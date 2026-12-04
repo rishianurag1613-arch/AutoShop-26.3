@@ -11,14 +11,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.Items;
 
 public final class AutoShopClient implements ClientModInitializer {
 
-    private static final int SHOP_WAIT = 900;
-    private static final int MENU_WAIT = 280;
-    private static final int BUY_WAIT = 450;
-    private static final int SELL_WAIT = 200;
+    // Delays are measured in game ticks (20 ticks = 1 second).
+    private static final int SHOP_WAIT = 20;
+    private static final int MENU_WAIT = 6;
+    private static final int BUY_WAIT = 10;
 
+    // These are assumed BananaSMP menu slots.
     private static final int MOB_DROPS_SLOT = 20;
     private static final int BONE_SLOT = 10;
     private static final int BUY_MORE_SLOT = 25;
@@ -37,25 +39,21 @@ public final class AutoShopClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-
         toggleKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(
                         "key.autoshop.toggle",
                         InputConstants.Type.KEYBOARD,
                         InputConstants.KEY_F6,
-                        CATEGORY
-                ));
+                        CATEGORY));
 
         stopKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping(
                         "key.autoshop.stop",
                         InputConstants.Type.KEYBOARD,
                         InputConstants.KEY_F8,
-                        CATEGORY
-                ));
+                        CATEGORY));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-
             while (toggleKey.consumeClick()) {
                 if (running) stop(client);
                 else start(client);
@@ -104,7 +102,6 @@ public final class AutoShopClient implements ClientModInitializer {
         }
 
         switch (step) {
-
             case 0 -> {
                 client.getConnection().sendCommand("shop");
                 step = 1;
@@ -112,23 +109,20 @@ public final class AutoShopClient implements ClientModInitializer {
             }
 
             case 1 -> clickSlot(client, MOB_DROPS_SLOT, MENU_WAIT);
-
             case 2 -> clickSlot(client, BONE_SLOT, MENU_WAIT);
-
             case 3 -> clickSlot(client, BUY_MORE_SLOT, BUY_WAIT);
-
             case 4 -> clickSlot(client, FULL_STACK_SLOT, BUY_WAIT);
 
             case 5 -> {
                 client.player.closeContainer();
                 step = 6;
-                timer = SELL_WAIT;
+                timer = MENU_WAIT;
             }
 
             case 6 -> {
-                sellInventory(client);
+                dropBones(client);
                 step = 7;
-                timer = SELL_WAIT;
+                timer = MENU_WAIT;
             }
 
             case 7 -> {
@@ -148,7 +142,7 @@ public final class AutoShopClient implements ClientModInitializer {
 
         if (menu == client.player.inventoryMenu ||
                 slot < 0 || slot >= menu.slots.size()) {
-            fail(client, "Shop menu or slot " + slot + " unavailable");
+            fail(client, "Shop slot " + slot + " unavailable");
             return;
         }
 
@@ -157,27 +151,30 @@ public final class AutoShopClient implements ClientModInitializer {
                 slot,
                 0,
                 ContainerInput.PICKUP,
-                client.player
-        );
+                client.player);
 
         step++;
         timer = delay;
     }
 
-    private static void sellInventory(Minecraft client) {
+    private static void dropBones(Minecraft client) {
         AbstractContainerMenu inventory = client.player.inventoryMenu;
 
-        for (int slot = 9; slot <= 44 &&
-                slot < inventory.slots.size(); slot++) {
+        // Player inventory slots 9-44 = up to 36 stacks.
+        for (int slot = 9;
+             slot <= 44 && slot < inventory.slots.size();
+             slot++) {
 
-            if (inventory.getSlot(slot).hasItem()) {
+            if (inventory.getSlot(slot).hasItem()
+                    && inventory.getSlot(slot).getItem().getItem() == Items.BONE) {
+
+                // Button 1 throws the entire stack.
                 client.gameMode.handleContainerInput(
                         inventory.containerId,
                         slot,
-                        0,
-                        ContainerInput.QUICK_MOVE,
-                        client.player
-                );
+                        1,
+                        ContainerInput.THROW,
+                        client.player);
             }
         }
     }
