@@ -4,18 +4,17 @@ package com.ronak.autoshop.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Items;
 
 public final class AutoShopClient implements ClientModInitializer {
 
-    // Delays: 20 ticks = approximately 1 second.
     private static final int SHOP_WAIT = 35;
     private static final int MENU_WAIT = 15;
     private static final int BUY_WAIT = 30;
@@ -27,6 +26,8 @@ public final class AutoShopClient implements ClientModInitializer {
     private static final int BUY_MORE_SLOT = 25;
     private static final int FULL_STACK_SLOT = 26;
 
+    private static final int STACKS_TO_DROP = 36;
+
     private static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(
                     Identifier.fromNamespaceAndPath("autoshop", "main"));
@@ -37,22 +38,22 @@ public final class AutoShopClient implements ClientModInitializer {
     private static boolean running;
     private static int timer;
     private static int step;
-    private static int dropSlot = 9;
+    private static int droppedStacks;
 
     @Override
     public void onInitializeClient() {
 
-        toggleKey = KeyMappingHelper.registerKeyMapping(
+        toggleKey = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(
                         "key.autoshop.toggle",
-                        InputConstants.Type.KEYBOARD,
+                        InputConstants.Type.KEYSYM,
                         InputConstants.KEY_F6,
                         CATEGORY));
 
-        stopKey = KeyMappingHelper.registerKeyMapping(
+        stopKey = KeyBindingHelper.registerKeyBinding(
                 new KeyMapping(
                         "key.autoshop.stop",
-                        InputConstants.Type.KEYBOARD,
+                        InputConstants.Type.KEYSYM,
                         InputConstants.KEY_F8,
                         CATEGORY));
 
@@ -81,7 +82,7 @@ public final class AutoShopClient implements ClientModInitializer {
         running = true;
         step = 0;
         timer = 0;
-        dropSlot = 9;
+        droppedStacks = 0;
 
         message(client, "AutoShop ON - F8 to stop");
     }
@@ -91,6 +92,7 @@ public final class AutoShopClient implements ClientModInitializer {
         running = false;
         step = 0;
         timer = 0;
+
         message(client, "AutoShop OFF");
     }
 
@@ -112,44 +114,39 @@ public final class AutoShopClient implements ClientModInitializer {
 
         switch (step) {
 
-            // Open shop.
             case 0 -> {
                 client.getConnection().sendCommand("shop");
                 step = 1;
                 timer = SHOP_WAIT;
             }
 
-            // Open Mob Drops.
             case 1 -> clickSlot(client, MOB_DROPS_SLOT, MENU_WAIT);
 
-            // Select Bones.
             case 2 -> clickSlot(client, BONE_SLOT, MENU_WAIT);
 
-            // Buy More.
             case 3 -> clickSlot(client, BUY_MORE_SLOT, BUY_WAIT);
 
-            // Buy Full Stack.
             case 4 -> clickSlot(client, FULL_STACK_SLOT, BUY_WAIT);
 
-            // Close shop.
             case 5 -> {
                 client.player.closeContainer();
+                droppedStacks = 0;
                 step = 6;
                 timer = MENU_WAIT;
             }
 
-            // Start dropping bones.
             case 6 -> {
-                dropSlot = 9;
-                step = 7;
-                timer = DROP_WAIT;
-            }
+                if (droppedStacks >= STACKS_TO_DROP) {
+                    step = 0;
+                    timer = SHOP_WAIT;
+                    break;
+                }
 
-            // Drop one bone stack per action.
-            case 7 -> {
                 if (dropOneBoneStack(client)) {
+                    droppedStacks++;
                     timer = DROP_WAIT;
                 } else {
+                    message(client, "No more bone stacks found.");
                     step = 0;
                     timer = SHOP_WAIT;
                 }
@@ -170,37 +167,37 @@ public final class AutoShopClient implements ClientModInitializer {
             return;
         }
 
-        client.gameMode.handleContainerInput(
+        client.gameMode.handleInventoryMouseClick(
                 menu.containerId,
                 slot,
                 0,
-                ContainerInput.PICKUP,
+                ClickType.PICKUP,
                 client.player);
 
         step++;
         timer = delay;
     }
 
-    // Drops one complete bone stack, then remembers where to continue.
+    // Drops one full bone stack per action.
     private static boolean dropOneBoneStack(Minecraft client) {
 
         AbstractContainerMenu inventory = client.player.inventoryMenu;
 
-        for (int slot = dropSlot;
+        // Scan again each time because inventory slots can shift.
+        for (int slot = 9;
              slot <= 44 && slot < inventory.slots.size();
              slot++) {
 
             if (inventory.getSlot(slot).hasItem()
                     && inventory.getSlot(slot).getItem().getItem() == Items.BONE) {
 
-                client.gameMode.handleContainerInput(
+                client.gameMode.handleInventoryMouseClick(
                         inventory.containerId,
                         slot,
                         1,
-                        ContainerInput.THROW,
+                        ClickType.THROW,
                         client.player);
 
-                dropSlot = slot + 1;
                 return true;
             }
         }
@@ -220,7 +217,8 @@ public final class AutoShopClient implements ClientModInitializer {
     private static void message(Minecraft client, String text) {
 
         if (client.player != null) {
-            client.player.sendSystemMessage(Component.literal(text));
+            client.player.displayClientMessage(
+                    Component.literal(text), false);
         }
     }
 }
